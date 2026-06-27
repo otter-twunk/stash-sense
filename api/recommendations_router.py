@@ -1643,3 +1643,35 @@ async def batch_dismiss(request: BatchDismissRequest):
         reason="Batch dismissed by user",
     )
     return {"success": True, "dismissed_count": dismissed_count}
+
+
+# ==================== User Settings ====================
+
+
+class UserSettingSetRequest(BaseModel):
+    value: object
+
+
+@router.get("/settings")
+async def get_all_user_settings():
+    """Get all user settings."""
+    db = get_rec_db()
+    return db.get_all_user_settings()
+
+
+@router.get("/settings/{key}")
+async def get_user_setting(key: str):
+    """Get a single user setting by key."""
+    db = get_rec_db()
+    value = db.get_user_setting(key)
+    if value is None:
+        raise HTTPException(status_code=404, detail=f"Setting '{key}' not found")
+    return {"key": key, "value": value}
+
+
+@router.post("/settings/{key}")
+async def set_user_setting(key: str, request: UserSettingSetRequest):
+    """Create or update a user setting."""
+    db = get_rec_db()
+    db.set_user_setting(key, request.value)
+    return {"key": key, "value": request.value}
