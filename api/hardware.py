@@ -32,7 +32,7 @@ class HardwareProfile:
     def summary(self) -> str:
         """One-line hardware summary for startup log."""
         if self.gpu_available:
-            gpu_info = f"{self.gpu_name} ({self.gpu_vram_mb}MB VRAM)"
+            gpu_info = f"{self.gpu_name} ({self.gpu_vram_mb}MB VRAM)" if self.gpu_vram_mb is not None else self.gpu_name
         else:
             gpu_info = "No GPU"
         return (
@@ -51,43 +51,45 @@ def _classify_tier(gpu_available: bool, gpu_vram_mb: Optional[int]) -> str:
 
 
 def _probe_gpu() -> tuple[bool, Optional[str], Optional[int]]:
-    """Probe GPU via ONNX Runtime providers and pynvml.
+    """Probe GPU via ONNX Runtime providers.
+
+    Checks CUDA (NVIDIA) first, then CoreML (Apple Silicon). pynvml is used
+    only for NVIDIA VRAM details; CoreML reports no VRAM (classified gpu-low).
 
     Returns:
         (gpu_available, gpu_name, gpu_vram_mb)
     """
-    # Check if ONNX Runtime has CUDA
-    gpu_available = False
     try:
         import onnxruntime as ort
         providers = ort.get_available_providers()
-        gpu_available = "CUDAExecutionProvider" in providers
     except Exception as e:
-        logger.debug("ONNX Runtime CUDA probe failed: %s", e)
-
-    if not gpu_available:
+        logger.debug("ONNX Runtime provider probe failed: %s", e)
         return False, None, None
 
-    # Try pynvml for detailed GPU info
-    gpu_name = None
-    gpu_vram_mb = None
-    try:
-        import pynvml
-        pynvml.nvmlInit()
+    if "CUDAExecutionProvider" in providers:
+        gpu_name = None
+        gpu_vram_mb = None
         try:
-            handle = pynvml.nvmlDeviceGetHandleByIndex(0)
-            gpu_name = pynvml.nvmlDeviceGetName(handle)
-            if isinstance(gpu_name, bytes):
-                gpu_name = gpu_name.decode("utf-8")
-            mem_info = pynvml.nvmlDeviceGetMemoryInfo(handle)
-            gpu_vram_mb = mem_info.total // (1024 * 1024)
-        finally:
-            pynvml.nvmlShutdown()
-    except Exception as e:
-        logger.debug(f"pynvml unavailable, using basic GPU detection: {e}")
-        gpu_name = "NVIDIA GPU (details unavailable)"
+            import pynvml
+            pynvml.nvmlInit()
+            try:
+                handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+                gpu_name = pynvml.nvmlDeviceGetName(handle)
+                if isinstance(gpu_name, bytes):
+                    gpu_name = gpu_name.decode("utf-8")
+                mem_info = pynvml.nvmlDeviceGetMemoryInfo(handle)
+                gpu_vram_mb = mem_info.total // (1024 * 1024)
+            finally:
+                pynvml.nvmlShutdown()
+        except Exception as e:
+            logger.debug("pynvml unavailable, using basic GPU detection: %s", e)
+            gpu_name = "NVIDIA GPU (details unavailable)"
+        return True, gpu_name, gpu_vram_mb
 
-    return True, gpu_name, gpu_vram_mb
+    if "CoreMLExecutionProvider" in providers:
+        return True, "Apple GPU (CoreML)", None
+
+    return False, None, None
 
 
 def _probe_cpu() -> int:

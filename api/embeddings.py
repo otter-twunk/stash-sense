@@ -64,7 +64,12 @@ class FaceEmbeddingGenerator:
         # Auto-detect device
         if device is None:
             providers = ort.get_available_providers()
-            self.device = "cuda" if "CUDAExecutionProvider" in providers else "cpu"
+            if "CUDAExecutionProvider" in providers:
+                self.device = "cuda"
+            elif "CoreMLExecutionProvider" in providers:
+                self.device = "coreml"
+            else:
+                self.device = "cpu"
         else:
             self.device = device
 
@@ -89,6 +94,8 @@ class FaceEmbeddingGenerator:
         """Get ONNX Runtime providers based on device."""
         if self.device == "cuda":
             return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+        if self.device == "coreml":
+            return ["CoreMLExecutionProvider", "CPUExecutionProvider"]
         return ["CPUExecutionProvider"]
 
     @property
