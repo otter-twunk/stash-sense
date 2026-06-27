@@ -22,6 +22,7 @@ from frame_extractor import (
     FrameExtractionConfig,
     extract_frames_from_stash_scene,
     check_ffmpeg_available,
+    check_gpu_decode_available,
 )
 from matching import MatchingConfig
 from scene_matcher import (
@@ -821,11 +822,19 @@ async def identify_scene(request: SceneIdentifyRequest, _=Depends(require_db_ava
     except (RuntimeError, KeyError):
         pass
 
-    # Resolve frame extraction concurrency from settings
+    # Resolve frame extraction concurrency and hwaccel from settings
     max_concurrent = 8
+    hwaccel = None
     try:
         from settings import get_setting
         max_concurrent = int(get_setting("frame_extraction_concurrency"))
+        if get_setting("gpu_enabled"):
+            if check_gpu_decode_available():
+                import platform
+                if platform.system() == "Darwin":
+                    hwaccel = "videotoolbox"
+                else:
+                    hwaccel = "cuda"
     except (RuntimeError, KeyError):
         pass
 
@@ -837,6 +846,7 @@ async def identify_scene(request: SceneIdentifyRequest, _=Depends(require_db_ava
         min_face_size=request.min_face_size,
         min_face_confidence=request.min_face_confidence,
         max_concurrent_extractions=max_concurrent,
+        hwaccel=hwaccel,
     )
 
     # Extract frames using ffmpeg

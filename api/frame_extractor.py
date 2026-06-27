@@ -67,7 +67,7 @@ _gpu_decode_available: Optional[bool] = None
 
 
 def check_gpu_decode_available(ffmpeg_path: str = "ffmpeg") -> bool:
-    """Check if ffmpeg supports NVIDIA GPU-accelerated decoding."""
+    """Check if ffmpeg supports hardware-accelerated decoding (CUDA or VideoToolbox)."""
     global _gpu_decode_available
     if _gpu_decode_available is not None:
         return _gpu_decode_available
@@ -76,7 +76,7 @@ def check_gpu_decode_available(ffmpeg_path: str = "ffmpeg") -> bool:
             [ffmpeg_path, "-hwaccels"],
             capture_output=True, timeout=5, text=True,
         )
-        _gpu_decode_available = "cuda" in result.stdout
+        _gpu_decode_available = "cuda" in result.stdout or "videotoolbox" in result.stdout
     except Exception as e:
         logger.debug("GPU decode probe failed: %s", e)
         _gpu_decode_available = False
